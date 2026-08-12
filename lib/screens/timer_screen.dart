@@ -1,0 +1,338 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../models/solve.dart';
+import '../utils/averages_calculator.dart';
+import '../utils/scramble_generator.dart';
+import '../utils/time_formatter.dart';
+import '../widgets/scramble_widget.dart';
+import '../widgets/timer_display.dart';
+
+enum TimerPhase { idle, inspection, solving }
+
+class TimerScreen extends StatefulWidget {
+  const TimerScreen({
+    super.key,
+    required this.solves,
+    required this.onSolveRecorded,
+  });
+
+  final List<Solve> solves;
+  final ValueChanged<Solve> onSolveRecorded;
+
+  @override
+  State<TimerScreen> createState() => _TimerScreenState();
+}
+
+class _TimerScreenState extends State<TimerScreen>
+    with WidgetsBindingObserver {
+  TimerPhase _phase = TimerPhase.idle;
+  Timer? _inspectionTimer;
+  Timer? _solvingTimer;
+  late Stopwatch _stopwatch;
+
+  int _inspectionRemaining = 15;
+  int _displayMilliseconds = 0;
+  int _lastSolveTimeMs = 0;
+
+  String _scramble = ScrambleGenerator.generate3x3();
+  bool _tapLocked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _stopwatch = Stopwatch();
+    ServicesBinding.instance.keyboard.addHandler(_handleKeyEvent);
+    // Initialize last solved time from provided solves (persisted storage)
+    if (widget.solves.isNotEmpty &&
+        widget.solves.first.timeInMilliseconds != null) {
+      _lastSolveTimeMs = widget.solves.first.timeInMilliseconds!;
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _inspectionTimer?.cancel();
+    _solvingTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      if (_phase == TimerPhase.solving) {
+        _forceDNF();
+      } else if (_phase == TimerPhase.inspection) {
+        _finishInspectionAsDNF();
+      }
+    }
+  }
+
+  // ================= KEYBOARD =================
+
+  bool _handleKeyEvent(KeyEvent event) {
+    if (event.logicalKey == LogicalKeyboardKey.space) {
+      if (event is KeyDownEvent) {
+        if (_phase == TimerPhase.solving) {
+          _stopSolving(recordAsDNF: false);
+        }
+      } else if (event is KeyUpEvent) {
+        if (_phase != TimerPhase.solving) {
+          _handleTap();
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  void _lockTap([int ms = 120]) {
+    _tapLocked = true;
+    Future.delayed(Duration(milliseconds: ms), () {
+      if (mounted) _tapLocked = false;
+    });
+  }
+
+  // ================= TIMER LOGIC =================
+
+  void _handleTap() {
+    if (_tapLocked) return;
+
+    switch (_phase) {
+      case TimerPhase.idle:
+        _startInspection();
+        break;
+      case TimerPhase.inspection:
+        _startSolving();
+        break;
+      case TimerPhase.solving:
+        _stopSolving(recordAsDNF: false);
+        break;
+    }
+  }
+
+  void _startInspection() {
+    _lockTap();
+    _inspectionTimer?.cancel();
+
+    setState(() {
+      _phase = TimerPhase.inspection;
+      _inspectionRemaining = 15;
+    });
+
+    _inspectionTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (timer) {
+        if (_inspectionRemaining <= 1) {
+          timer.cancel();
+          _finishInspectionAsDNF();
+        } else {
+          setState(() => _inspectionRemaining--);
+        }
+      },
+    );
+  }
+
+  void _startSolving() {
+    _lockTap();
+    _inspectionTimer?.cancel();
+
+    _stopwatch
+      ..reset()
+      ..start();
+
+    setState(() => _phase = TimerPhase.solving);
+
+    _solvingTimer =
+        Timer.periodic(const Duration(milliseconds: 10), (_) {
+      setState(() {
+        _displayMilliseconds = _stopwatch.elapsedMilliseconds;
+      });
+    });
+  }
+
+  void _stopSolving({required bool recordAsDNF}) {
+    _solvingTimer?.cancel();
+    _stopwatch.stop();
+    _lockTap(500);
+
+    final solve = Solve(
+      scramble: _scramble,
+      isDNF: recordAsDNF,
+      timeInMilliseconds:
+          recordAsDNF ? null : _stopwatch.elapsedMilliseconds,
+      timestamp: DateTime.now(),
+    );
+
+    widget.onSolveRecorded(solve);
+    _prepareNextSolve();
+  }
+
+  void _forceDNF() => _stopSolving(recordAsDNF: true);
+
+  void _finishInspectionAsDNF() {
+    if (_phase != TimerPhase.inspection) return;
+
+    final solve = Solve(
+      scramble: _scramble,
+      isDNF: true,
+      timeInMilliseconds: null,
+      timestamp: DateTime.now(),
+    );
+
+    widget.onSolveRecorded(solve);
+    _prepareNextSolve();
+  }
+
+  void _prepareNextSolve() {
+    _inspectionTimer?.cancel();
+    _solvingTimer?.cancel();
+    _stopwatch.reset();
+
+    if (widget.solves.isNotEmpty &&
+        widget.solves.first.timeInMilliseconds != null) {
+      _lastSolveTimeMs = widget.solves.first.timeInMilliseconds!;
+    }
+
+    setState(() {
+      _phase = TimerPhase.idle;
+      _displayMilliseconds = 0;
+      _inspectionRemaining = 15;
+      _scramble = ScrambleGenerator.generate3x3();
+    });
+  }
+
+  // ================= TEXT =================
+
+  @override
+  void didUpdateWidget(covariant TimerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Update displayed last solve when parent provides new solves list
+    if (widget.solves.isNotEmpty) {
+      final ms = widget.solves.first.timeInMilliseconds;
+      if (ms != null && ms != _lastSolveTimeMs) {
+        setState(() => _lastSolveTimeMs = ms);
+      }
+    } else if (_lastSolveTimeMs != 0) {
+      setState(() => _lastSolveTimeMs = 0);
+    }
+  }
+
+  String get _timeText {
+    if (_phase == TimerPhase.solving) {
+      return TimeFormatter.formatDuration(
+        Duration(milliseconds: _displayMilliseconds),
+      );
+    }
+
+    if (_phase == TimerPhase.inspection) {
+      return TimeFormatter.formatDuration(
+        Duration(seconds: _inspectionRemaining),
+      );
+    }
+
+    if (_lastSolveTimeMs > 0) {
+      return TimeFormatter.formatDuration(
+        Duration(milliseconds: _lastSolveTimeMs),
+      );
+    }
+
+    return '00:00.00';
+  }
+
+  String get _subtitle {
+    switch (_phase) {
+      case TimerPhase.idle:
+        return 'Tap atau tekan SPACE untuk memulai';
+      case TimerPhase.inspection:
+        return 'Inspection: $_inspectionRemaining s';
+      case TimerPhase.solving:
+        return 'Solving... tekan SPACE untuk berhenti';
+    }
+  }
+
+  // ================= UI =================
+
+  Widget _buildIdleLayout() {
+    final averages = {
+      'Avg5': AveragesCalculator.averageLabel(widget.solves, 5),
+      'Avg12': AveragesCalculator.averageLabel(widget.solves, 12),
+      'Avg50': AveragesCalculator.averageLabel(widget.solves, 50),
+      'Avg100': AveragesCalculator.averageLabel(widget.solves, 100),
+    };
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _handleTap,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ScrambleWidget(scramble: _scramble),
+            const SizedBox(height: 16),
+
+            /// 🔥 TIMER BENAR-BENAR DI TENGAH
+            Expanded(
+              child: Center(
+                child: TimerDisplay(
+                  timeText: _timeText,
+                  subtitle: _subtitle,
+                ),
+              ),
+            ),
+
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: averages.entries
+                  .map(
+                    (e) => Chip(
+                      label: Text(
+                        '${e.key}: ${e.value}',
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      backgroundColor: Colors.grey[850],
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCenteredTimer(Color color) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _handleTap,
+      child: Center(
+        child: Text(
+          _timeText,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 120,
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: switch (_phase) {
+        TimerPhase.idle => _buildIdleLayout(),
+        TimerPhase.inspection => _buildCenteredTimer(Colors.tealAccent),
+        TimerPhase.solving => _buildCenteredTimer(Colors.greenAccent),
+      },
+    );
+  }
+}
