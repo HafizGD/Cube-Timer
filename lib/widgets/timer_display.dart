@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 
 class TimerDisplay extends StatelessWidget {
@@ -5,34 +6,47 @@ class TimerDisplay extends StatelessWidget {
     super.key,
     required this.timeText,
     required this.subtitle,
+    this.color = Colors.white,
   });
 
   final String timeText;
   final String subtitle;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          timeText,
-          textAlign: TextAlign.center,
-          style: textTheme.displayMedium?.copyWith(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            timeText,
+            textAlign: TextAlign.center,
+            style: textTheme.displayLarge?.copyWith(
+              fontSize: 84,
+              fontWeight: FontWeight.bold,
+              color: color,
+              fontFeatures: const [
+                FontFeature.tabularFigures(),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Text(
           subtitle,
           textAlign: TextAlign.center,
-          style: textTheme.bodyMedium?.copyWith(color: Colors.grey.shade400),
+          style: textTheme.bodyMedium?.copyWith(
+            color: Colors.grey.shade400,
+            letterSpacing: 0.3,
+          ),
         ),
       ],
     );
   }
 }
-

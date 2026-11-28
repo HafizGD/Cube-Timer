@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -30,7 +31,7 @@ class _TimerScreenState extends State<TimerScreen>
   TimerPhase _phase = TimerPhase.idle;
   Timer? _inspectionTimer;
   Timer? _solvingTimer;
-  late Stopwatch _stopwatch;
+  late final Stopwatch _stopwatch;
 
   int _inspectionRemaining = 15;
   int _displayMilliseconds = 0;
@@ -45,7 +46,7 @@ class _TimerScreenState extends State<TimerScreen>
     WidgetsBinding.instance.addObserver(this);
     _stopwatch = Stopwatch();
     ServicesBinding.instance.keyboard.addHandler(_handleKeyEvent);
-    // Initialize last solved time from provided solves (persisted storage)
+
     if (widget.solves.isNotEmpty &&
         widget.solves.first.timeInMilliseconds != null) {
       _lastSolveTimeMs = widget.solves.first.timeInMilliseconds!;
@@ -54,6 +55,7 @@ class _TimerScreenState extends State<TimerScreen>
 
   @override
   void dispose() {
+    ServicesBinding.instance.keyboard.removeHandler(_handleKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
     _inspectionTimer?.cancel();
     _solvingTimer?.cancel();
@@ -72,7 +74,7 @@ class _TimerScreenState extends State<TimerScreen>
     }
   }
 
-  // ================= KEYBOARD =================
+  // ================= KEYBOARD & TOUCH =================
 
   bool _handleKeyEvent(KeyEvent event) {
     if (event.logicalKey == LogicalKeyboardKey.space) {
@@ -93,7 +95,9 @@ class _TimerScreenState extends State<TimerScreen>
   void _lockTap([int ms = 120]) {
     _tapLocked = true;
     Future.delayed(Duration(milliseconds: ms), () {
-      if (mounted) _tapLocked = false;
+      if (mounted) {
+        setState(() => _tapLocked = false);
+      }
     });
   }
 
@@ -147,12 +151,14 @@ class _TimerScreenState extends State<TimerScreen>
 
     setState(() => _phase = TimerPhase.solving);
 
-    _solvingTimer =
-        Timer.periodic(const Duration(milliseconds: 10), (_) {
-      setState(() {
-        _displayMilliseconds = _stopwatch.elapsedMilliseconds;
-      });
-    });
+    _solvingTimer = Timer.periodic(
+      const Duration(milliseconds: 10),
+      (_) {
+        setState(() {
+          _displayMilliseconds = _stopwatch.elapsedMilliseconds;
+        });
+      },
+    );
   }
 
   void _stopSolving({required bool recordAsDNF}) {
@@ -206,12 +212,9 @@ class _TimerScreenState extends State<TimerScreen>
     });
   }
 
-  // ================= TEXT =================
-
   @override
   void didUpdateWidget(covariant TimerScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Update displayed last solve when parent provides new solves list
     if (widget.solves.isNotEmpty) {
       final ms = widget.solves.first.timeInMilliseconds;
       if (ms != null && ms != _lastSolveTimeMs) {
@@ -230,9 +233,7 @@ class _TimerScreenState extends State<TimerScreen>
     }
 
     if (_phase == TimerPhase.inspection) {
-      return TimeFormatter.formatDuration(
-        Duration(seconds: _inspectionRemaining),
-      );
+      return TimeFormatter.formatInspection(_inspectionRemaining);
     }
 
     if (_lastSolveTimeMs > 0) {
@@ -247,59 +248,65 @@ class _TimerScreenState extends State<TimerScreen>
   String get _subtitle {
     switch (_phase) {
       case TimerPhase.idle:
-        return 'Tap atau tekan SPACE untuk memulai';
+        return 'Tap layar atau tekan SPACE untuk mulai inspeksi';
       case TimerPhase.inspection:
-        return 'Inspection: $_inspectionRemaining s';
+        return 'Inspeksi: Tap layar atau tekan SPACE untuk mulai';
       case TimerPhase.solving:
-        return 'Solving... tekan SPACE untuk berhenti';
+        return 'Menyelesaikan... Tekan SPACE atau tap untuk berhenti';
     }
   }
 
-  // ================= UI =================
+  // ================= UI LAYOUTS =================
 
   Widget _buildIdleLayout() {
     final averages = {
-      'Avg5': AveragesCalculator.averageLabel(widget.solves, 5),
-      'Avg12': AveragesCalculator.averageLabel(widget.solves, 12),
-      'Avg50': AveragesCalculator.averageLabel(widget.solves, 50),
-      'Avg100': AveragesCalculator.averageLabel(widget.solves, 100),
+      'Ao5': AveragesCalculator.averageLabel(widget.solves, 5),
+      'Ao12': AveragesCalculator.averageLabel(widget.solves, 12),
+      'Ao50': AveragesCalculator.averageLabel(widget.solves, 50),
+      'Ao100': AveragesCalculator.averageLabel(widget.solves, 100),
     };
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _handleTap,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ScrambleWidget(scramble: _scramble),
-            const SizedBox(height: 16),
-
-            /// 🔥 TIMER BENAR-BENAR DI TENGAH
             Expanded(
               child: Center(
                 child: TimerDisplay(
                   timeText: _timeText,
                   subtitle: _subtitle,
+                  color: Colors.white,
                 ),
               ),
             ),
-
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              children: averages.entries
-                  .map(
-                    (e) => Chip(
-                      label: Text(
-                        '${e.key}: ${e.value}',
-                        style: const TextStyle(color: Colors.white),
+            Center(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: averages.entries
+                    .map(
+                      (e) => Chip(
+                        label: Text(
+                          '${e.key}: ${e.value}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        backgroundColor: const Color(0xFF222222),
+                        side: const BorderSide(color: Colors.white12),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
                       ),
-                      backgroundColor: Colors.grey[850],
-                    ),
-                  )
-                  .toList(),
+                    )
+                    .toList(),
+              ),
             ),
           ],
         ),
@@ -307,18 +314,82 @@ class _TimerScreenState extends State<TimerScreen>
     );
   }
 
-  Widget _buildCenteredTimer(Color color) {
+  Widget _buildInspectionLayout() {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _handleTap,
       child: Center(
-        child: Text(
-          _timeText,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 120,
-            fontWeight: FontWeight.bold,
-            color: color,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.amberAccent.withValues(alpha: 0.4)),
+              ),
+              child: const Text(
+                'INSPEKSI',
+                style: TextStyle(
+                  color: Colors.amberAccent,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.5,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                _timeText,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 110,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.amberAccent,
+                  fontFeatures: [
+                    FontFeature.tabularFigures(),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              _subtitle,
+              style: TextStyle(
+                color: Colors.grey.shade400,
+                fontSize: 14,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSolvingLayout() {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _handleTap,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              _timeText,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 100,
+                fontWeight: FontWeight.bold,
+                color: Colors.tealAccent,
+                fontFeatures: [
+                  FontFeature.tabularFigures(),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -330,8 +401,8 @@ class _TimerScreenState extends State<TimerScreen>
     return SafeArea(
       child: switch (_phase) {
         TimerPhase.idle => _buildIdleLayout(),
-        TimerPhase.inspection => _buildCenteredTimer(Colors.tealAccent),
-        TimerPhase.solving => _buildCenteredTimer(Colors.greenAccent),
+        TimerPhase.inspection => _buildInspectionLayout(),
+        TimerPhase.solving => _buildSolvingLayout(),
       },
     );
   }

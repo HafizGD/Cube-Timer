@@ -17,12 +17,14 @@ class HistoryItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.black,
+        color: const Color(0xFF161616),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade800),
+        border: Border.all(color: Colors.white12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -32,41 +34,51 @@ class HistoryItem extends StatelessWidget {
             children: [
               Text(
                 indexLabel,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: Colors.grey.shade400,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               IconButton(
                 onPressed: onDelete,
-                icon: const Icon(Icons.delete_forever, color: Colors.redAccent),
+                tooltip: 'Hapus solve',
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: Colors.redAccent,
+                  size: 20,
+                ),
+                splashRadius: 18,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
               ),
             ],
           ),
+          const SizedBox(height: 4),
           Text(
             solve.formattedTime,
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: solve.isDNF ? Colors.redAccent : Colors.greenAccent,
-                  fontWeight: FontWeight.w600,
-                ),
+            style: theme.textTheme.headlineSmall?.copyWith(
+              color: solve.isDNF ? Colors.redAccent : Colors.tealAccent,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           const SizedBox(height: 6),
-          Text(
+          SelectableText(
             solve.scramble,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.grey.shade300,
-                ),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: Colors.grey.shade300,
+              letterSpacing: 0.5,
+            ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             TimeFormatter.formatTimestamp(solve.timestamp),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.grey.shade500,
-                ),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: Colors.grey.shade600,
+              fontSize: 11,
+            ),
           ),
         ],
       ),
     );
   }
 }
-

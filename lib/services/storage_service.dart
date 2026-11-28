@@ -13,38 +13,51 @@ class StorageService {
 
   SharedPreferences? _preferences;
 
-  Future<void> init() async {
+  Future<SharedPreferences> _getPrefs() async {
     _preferences ??= await SharedPreferences.getInstance();
+    return _preferences!;
+  }
+
+  Future<void> init() async {
+    await _getPrefs();
   }
 
   Future<List<Solve>> loadSolves() async {
-    final prefs = _preferences;
-    if (prefs == null) return [];
-    final rawList = prefs.getStringList(_solvesKey) ?? [];
-    return rawList
-        .map((raw) {
-          try {
-            final decoded = jsonDecode(raw) as Map<String, dynamic>;
-            return Solve.fromMap(decoded);
-          } catch (_) {
-            return null;
-          }
-        })
-        .whereType<Solve>()
-        .toList();
+    try {
+      final prefs = await _getPrefs();
+      final rawList = prefs.getStringList(_solvesKey) ?? [];
+      return rawList
+          .map((raw) {
+            try {
+              final decoded = jsonDecode(raw) as Map<String, dynamic>;
+              return Solve.fromMap(decoded);
+            } catch (_) {
+              return null;
+            }
+          })
+          .whereType<Solve>()
+          .toList();
+    } catch (_) {
+      return [];
+    }
   }
 
   Future<void> saveSolves(List<Solve> solves) async {
-    final prefs = _preferences;
-    if (prefs == null) return;
-    final payload = solves.map((solve) => jsonEncode(solve.toMap())).toList();
-    await prefs.setStringList(_solvesKey, payload);
+    try {
+      final prefs = await _getPrefs();
+      final payload = solves.map((solve) => jsonEncode(solve.toMap())).toList();
+      await prefs.setStringList(_solvesKey, payload);
+    } catch (_) {
+      // Ignore or log error
+    }
   }
 
   Future<void> clear() async {
-    final prefs = _preferences;
-    if (prefs == null) return;
-    await prefs.remove(_solvesKey);
+    try {
+      final prefs = await _getPrefs();
+      await prefs.remove(_solvesKey);
+    } catch (_) {
+      // Ignore or log error
+    }
   }
 }
-

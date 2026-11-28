@@ -8,20 +8,34 @@ import 'services/storage_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await StorageService.instance.init();
-  runApp(const RuMeApp());
+  runApp(const CubeTimerApp());
 }
 
-class RuMeApp extends StatefulWidget {
-  const RuMeApp({super.key});
+class CubeTimerApp extends StatefulWidget {
+  const CubeTimerApp({super.key});
 
   @override
-  State<RuMeApp> createState() => _RuMeAppState();
+  State<CubeTimerApp> createState() => _CubeTimerAppState();
 }
 
-class _RuMeAppState extends State<RuMeApp> {
+class _CubeTimerAppState extends State<CubeTimerApp> {
   int _selectedIndex = 0;
-  List<Solve> _solv  es = [];
+  List<Solve> _solves = [];
   bool _isLoading = true;
+
+  static final ThemeData _appTheme = ThemeData(
+    brightness: Brightness.dark,
+    useMaterial3: true,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: Colors.tealAccent,
+      brightness: Brightness.dark,
+    ),
+    scaffoldBackgroundColor: const Color(0xFF101010),
+    snackBarTheme: const SnackBarThemeData(
+      backgroundColor: Color(0xFF222222),
+      contentTextStyle: TextStyle(color: Colors.white),
+    ),
+  );
 
   @override
   void initState() {
@@ -78,33 +92,23 @@ class _RuMeAppState extends State<RuMeApp> {
       ),
     ];
 
-    final theme = ThemeData(
-      brightness: Brightness.dark,
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: Colors.tealAccent,
-        brightness: Brightness.dark,
-      ),
-      scaffoldBackgroundColor: Colors.black,
-      snackBarTheme: const SnackBarThemeData(
-        backgroundColor: Colors.white10,
-        contentTextStyle: TextStyle(color: Colors.white),
-      ),
-    );
-
     return MaterialApp(
-      title: 'RuMe',
+      title: 'RuMe Cube Timer',
       debugShowCheckedModeBanner: false,
-      theme: theme,
+      theme: _appTheme,
       home: Scaffold(
         body: _isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Center(
+                child: CircularProgressIndicator(color: Colors.tealAccent),
+              )
             : IndexedStack(
                 index: _selectedIndex,
                 children: pages,
               ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _selectedIndex,
+          backgroundColor: const Color(0xFF151515),
+          indicatorColor: Colors.tealAccent.withValues(alpha: 0.2),
           onDestinationSelected: (index) {
             setState(() {
               _selectedIndex = index;
@@ -113,12 +117,12 @@ class _RuMeAppState extends State<RuMeApp> {
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.timer_outlined),
-              selectedIcon: Icon(Icons.timer),
+              selectedIcon: Icon(Icons.timer, color: Colors.tealAccent),
               label: 'Timer',
             ),
             NavigationDestination(
-              icon: Icon(Icons.list_alt_outlined),
-              selectedIcon: Icon(Icons.list_alt),
+              icon: Icon(Icons.history_outlined),
+              selectedIcon: Icon(Icons.history, color: Colors.tealAccent),
               label: 'History',
             ),
           ],
